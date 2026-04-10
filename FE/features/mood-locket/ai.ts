@@ -1,5 +1,3 @@
-import * as FileSystem from 'expo-file-system/legacy';
-
 export type EmotionPredictionResult = {
   mood?: string;
   confidence?: number;
@@ -51,36 +49,52 @@ function normalizePredictionResponse(payload: unknown): EmotionPredictionResult 
 
 export async function predictEmotion(imageUri: string): Promise<EmotionPredictionResult> {
   const endpoint = process.env.EXPO_PUBLIC_EMOTION_API_URL?.trim();
+  console.log(endpoint);
+
 
   if (!endpoint) {
     return { error: 'Chưa cấu hình EXPO_PUBLIC_EMOTION_API_URL cho dịch vụ AI.' };
   }
 
   try {
-    const imageBase64 = await withTimeout(
-      FileSystem.readAsStringAsync(imageUri, {
-        encoding: FileSystem.EncodingType.Base64,
-      }),
-      15000,
-      'Đọc ảnh để phân tích AI quá lâu.'
-    );
+    const fileName = imageUri.split('/').pop()?.split('?')[0] || 'capture.jpg';
+    const extension = fileName.split('.').pop()?.toLowerCase();
+    const mimeType =
+      extension === 'png'
+        ? 'image/png'
+        : extension === 'webp'
+          ? 'image/webp'
+          : 'image/jpeg';
+
+    const formData = new FormData();
+    formData.append('file', {
+      uri: imageUri,
+      name: fileName,
+      type: mimeType,
+    } as unknown as Blob);
 
     const response = await withTimeout(
       fetch(endpoint, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          imageBase64,
-        }),
+        body: formData,
       }),
       20000,
       'AI phân tích ảnh quá lâu. Vui lòng thử lại.'
     );
 
     if (!response.ok) {
-      return { error: 'Dịch vụ AI hiện chưa phản hồi thành công.' };
+      let message = 'Dịch vụ AI hiện chưa phản hồi thành công.';
+
+      try {
+        const payload = (await response.json()) as { detail?: string };
+        if (typeof payload.detail === 'string' && payload.detail.trim().length > 0) {
+          message = payload.detail.trim();
+        }
+      } catch {
+        // Keep the default message when the error body is not JSON.
+      }
+
+      return { error: message };
     }
 
     const payload = await response.json();
