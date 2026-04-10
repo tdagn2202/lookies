@@ -1,13 +1,15 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import React, { useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Animated, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { MonthCalendar } from '@/components/mood-locket/month-calendar';
 import { MoodDonutChart } from '@/components/mood-locket/mood-donut-chart';
 import { MoodTrendChart } from '@/components/mood-locket/mood-trend-chart';
 import { StatisticSegmentedControl } from '@/components/mood-locket/statistic-segmented-control';
 import { StatisticSummaryCard } from '@/components/mood-locket/statistic-summary-card';
+import { formatDateKey, parseDateKey } from '@/features/mood-locket/date';
 import {
   buildStatisticSummary,
   canNavigateToNextRange,
@@ -23,17 +25,49 @@ export default function StatisticScreen() {
   const [range, setRange] = useState<StatisticRange>('month');
   const [view, setView] = useState<StatisticView>('mood');
   const [anchorDate, setAnchorDate] = useState(() => new Date());
+  const [isDatePickerVisible, setIsDatePickerVisible] = useState(false);
+  const [calendarMonthDate, setCalendarMonthDate] = useState(() => new Date());
+  const pickerOpacity = useRef(new Animated.Value(0)).current;
+  const pickerTranslateY = useRef(new Animated.Value(28)).current;
+  const pickerScale = useRef(new Animated.Value(0.96)).current;
 
   const summary = useMemo(() => buildStatisticSummary(entries, range, anchorDate), [entries, range, anchorDate]);
   const rangeLabel = formatStatisticRangeLabel(range, anchorDate);
   const canGoNext = canNavigateToNextRange(range, anchorDate);
+  const entriesByDate = useMemo(
+    () =>
+      entries.reduce<Record<string, typeof entries>>((groups, entry) => {
+        groups[entry.date] = [...(groups[entry.date] ?? []), entry];
+        return groups;
+      }, {}),
+    [entries]
+  );
+  const availableViewOptions = range === 'day'
+    ? [
+        { label: 'Mood', value: 'mood' as const },
+        { label: 'Nhật ký', value: 'journal' as const },
+      ]
+    : [
+        { label: 'Mood', value: 'mood' as const },
+        { label: 'Xu hướng', value: 'trend' as const },
+        { label: 'Nhật ký', value: 'journal' as const },
+      ];
 
   const dominantMoodText = summary.dominantMood
     ? `${summary.dominantMood.mood} ${Math.round(summary.dominantMood.percentage)}%`
     : 'Chưa có';
+  const emptyTitle = range === 'day' ? 'Chưa có dữ liệu cho ngày này' : 'Chưa có dữ liệu trong khoảng này';
+  const emptySubtitle =
+    range === 'day'
+      ? 'Thử chọn một ngày khác hoặc thêm vài cảm xúc mới để xem thống kê chi tiết theo ngày.'
+      : 'Thử đổi sang khoảng thời gian khác hoặc thêm vài cảm xúc mới để xem thống kê.';
 
   const handleRangeChange = (nextRange: StatisticRange) => {
     setRange(nextRange);
+    if (nextRange === 'day' && view === 'trend') {
+      setView('mood');
+    }
+
     if (nextRange === 'year') {
       setAnchorDate((currentDate) => new Date(currentDate.getFullYear(), 0, 1));
       return;
@@ -44,11 +78,60 @@ export default function StatisticScreen() {
     }
   };
 
+  const handleOpenDatePicker = () => {
+    if (range === 'all') {
+      return;
+    }
+
+    setCalendarMonthDate(new Date(anchorDate.getFullYear(), anchorDate.getMonth(), 1));
+    setIsDatePickerVisible(true);
+  };
+
+  const handleSelectDate = (dateKey: string) => {
+    const selectedDate = parseDateKey(dateKey);
+    setAnchorDate(selectedDate);
+    setCalendarMonthDate(new Date(selectedDate.getFullYear(), selectedDate.getMonth(), 1));
+    setRange('day');
+    if (view === 'trend') {
+      setView('mood');
+    }
+    setIsDatePickerVisible(false);
+  };
+
+  useEffect(() => {
+    if (!isDatePickerVisible || Platform.OS !== 'ios') {
+      return;
+    }
+
+    pickerOpacity.setValue(0);
+    pickerTranslateY.setValue(28);
+    pickerScale.setValue(0.96);
+
+    Animated.parallel([
+      Animated.timing(pickerOpacity, {
+        toValue: 1,
+        duration: 180,
+        useNativeDriver: true,
+      }),
+      Animated.timing(pickerTranslateY, {
+        toValue: 0,
+        duration: 240,
+        useNativeDriver: true,
+      }),
+      Animated.timing(pickerScale, {
+        toValue: 1,
+        duration: 240,
+        useNativeDriver: true,
+      }),
+    ]).start();
+  }, [isDatePickerVisible, pickerOpacity, pickerScale, pickerTranslateY]);
+
   return (
     <SafeAreaView style={styles.safeArea}>
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <StatisticSegmentedControl
           options={[
+            { label: 'Ngày', value: 'day' },
             { label: 'Tháng', value: 'month' },
             { label: 'Năm', value: 'year' },
             { label: 'Tất cả', value: 'all' },
@@ -65,7 +148,10 @@ export default function StatisticScreen() {
             <Ionicons name="chevron-back" size={26} color={range === 'all' ? '#494656' : '#CFCAD9'} />
           </Pressable>
 
-          <Text style={styles.periodLabel}>{rangeLabel}</Text>
+          <Pressable onPress={handleOpenDatePicker} disabled={range === 'all'} style={styles.periodLabelButton}>
+            <Text style={styles.periodLabel}>{rangeLabel}</Text>
+            {range !== 'all' ? <Ionicons name="calendar-outline" size={18} color="#9EC7F6" /> : null}
+          </Pressable>
 
           <Pressable
             onPress={() => setAnchorDate((currentDate) => shiftStatisticAnchorDate(currentDate, range, 1))}
@@ -120,13 +206,9 @@ export default function StatisticScreen() {
         </View>
 
         <StatisticSegmentedControl
-          options={[
-            { label: 'Mood', value: 'mood' },
-            { label: 'Xu hướng', value: 'trend' },
-            { label: 'Nhật ký', value: 'journal' },
-          ]}
+          options={availableViewOptions}
           value={view}
-          onChange={setView}
+          onChange={(nextView) => setView(nextView)}
         />
 
         <View style={styles.card}>
@@ -140,8 +222,8 @@ export default function StatisticScreen() {
 
           {!isHydrating && summary.totalEntries === 0 ? (
             <View style={styles.emptyState}>
-              <Text style={styles.emptyTitle}>Chưa có dữ liệu trong khoảng này</Text>
-              <Text style={styles.emptySubtitle}>Thử đổi sang khoảng thời gian khác hoặc thêm vài cảm xúc mới để xem thống kê.</Text>
+              <Text style={styles.emptyTitle}>{emptyTitle}</Text>
+              <Text style={styles.emptySubtitle}>{emptySubtitle}</Text>
             </View>
           ) : null}
 
@@ -222,9 +304,53 @@ export default function StatisticScreen() {
           ) : null}
         </View>
       </ScrollView>
+
+      {isDatePickerVisible ? (
+        <View style={styles.sheetOverlay} pointerEvents="box-none">
+          <AnimatedPressable
+            style={[
+              styles.sheetBackdrop,
+              Platform.OS === 'ios' ? { opacity: pickerOpacity } : null,
+            ]}
+            onPress={() => setIsDatePickerVisible(false)}
+          />
+          <Animated.View
+            style={[
+              styles.sheetContainer,
+              Platform.OS === 'ios'
+                ? {
+                    opacity: pickerOpacity,
+                    transform: [{ translateY: pickerTranslateY }, { scale: pickerScale }],
+                  }
+                : null,
+            ]}>
+            <View style={styles.sheetHandle} />
+            <Text style={styles.sheetTitle}>Chọn ngày để xem thống kê</Text>
+            <Text style={styles.sheetSubtitle}>Chọn một ngày cụ thể, màn thống kê sẽ chuyển sang chế độ ngày.</Text>
+            <MonthCalendar
+              monthDate={calendarMonthDate}
+              entriesByDate={entriesByDate}
+              highlightedDateKey={formatDateKey(anchorDate)}
+              onPreviousMonth={() =>
+                setCalendarMonthDate(
+                  (currentDate) => new Date(currentDate.getFullYear(), currentDate.getMonth() - 1, 1)
+                )
+              }
+              onNextMonth={() =>
+                setCalendarMonthDate(
+                  (currentDate) => new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 1)
+                )
+              }
+              onSelectDate={handleSelectDate}
+            />
+          </Animated.View>
+        </View>
+      ) : null}
     </SafeAreaView>
   );
 }
+
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 const styles = StyleSheet.create({
   safeArea: {
@@ -258,6 +384,13 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     textAlign: 'center',
     textTransform: 'capitalize',
+  },
+  periodLabelButton: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
   },
   summaryGrid: {
     gap: 10,
@@ -422,5 +555,39 @@ const styles = StyleSheet.create({
     color: '#C3BED0',
     fontSize: 13,
     lineHeight: 18,
+  },
+  sheetOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    justifyContent: 'flex-end',
+  },
+  sheetBackdrop: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(9, 9, 14, 0.56)',
+  },
+  sheetContainer: {
+    backgroundColor: '#18171D',
+    borderTopLeftRadius: 30,
+    borderTopRightRadius: 30,
+    paddingHorizontal: 18,
+    paddingTop: 14,
+    paddingBottom: 24,
+    gap: 12,
+  },
+  sheetHandle: {
+    width: 54,
+    height: 5,
+    borderRadius: 999,
+    backgroundColor: '#3A3645',
+    alignSelf: 'center',
+  },
+  sheetTitle: {
+    color: '#FAF8FF',
+    fontSize: 20,
+    fontWeight: '800',
+  },
+  sheetSubtitle: {
+    color: '#A29CAE',
+    fontSize: 13,
+    lineHeight: 19,
   },
 });

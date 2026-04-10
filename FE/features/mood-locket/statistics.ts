@@ -1,7 +1,7 @@
-import { parseDateKey } from '@/features/mood-locket/date';
+import { formatDateKey, parseDateKey } from '@/features/mood-locket/date';
 import { PRESET_MOODS, type MoodEntry } from '@/features/mood-locket/types';
 
-export type StatisticRange = 'month' | 'year' | 'all';
+export type StatisticRange = 'day' | 'month' | 'year' | 'all';
 export type StatisticView = 'mood' | 'trend' | 'journal';
 
 export type MoodBreakdownItem = {
@@ -47,6 +47,10 @@ export function getMoodColor(mood: string) {
 }
 
 export function formatStatisticRangeLabel(range: StatisticRange, anchorDate: Date) {
+  if (range === 'day') {
+    return `ngày ${anchorDate.getDate()} tháng ${anchorDate.getMonth() + 1} ${anchorDate.getFullYear()}`;
+  }
+
   if (range === 'month') {
     return `tháng ${anchorDate.getMonth() + 1} ${anchorDate.getFullYear()}`;
   }
@@ -59,6 +63,10 @@ export function formatStatisticRangeLabel(range: StatisticRange, anchorDate: Dat
 }
 
 export function shiftStatisticAnchorDate(anchorDate: Date, range: StatisticRange, direction: -1 | 1) {
+  if (range === 'day') {
+    return new Date(anchorDate.getFullYear(), anchorDate.getMonth(), anchorDate.getDate() + direction);
+  }
+
   if (range === 'month') {
     return new Date(anchorDate.getFullYear(), anchorDate.getMonth() + direction, 1);
   }
@@ -73,6 +81,12 @@ export function shiftStatisticAnchorDate(anchorDate: Date, range: StatisticRange
 export function canNavigateToNextRange(range: StatisticRange, anchorDate: Date, now = new Date()) {
   if (range === 'all') {
     return false;
+  }
+
+  if (range === 'day') {
+    const anchorDay = new Date(anchorDate.getFullYear(), anchorDate.getMonth(), anchorDate.getDate());
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    return anchorDay.getTime() < today.getTime();
   }
 
   if (range === 'month') {
@@ -130,6 +144,10 @@ function filterEntriesByRange(entries: MoodEntry[], range: StatisticRange, ancho
 
       if (range === 'all') {
         return true;
+      }
+
+      if (range === 'day') {
+        return entry.date === formatDateKey(anchorDate);
       }
 
       if (range === 'month') {

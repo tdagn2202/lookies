@@ -54,7 +54,7 @@ export default function DashboardScreen() {
           selectedMoodLabel={featuredEntry?.mood}
         />
 
-        <View style={styles.segmentRow}>
+        {/* <View style={styles.segmentRow}>
           <View style={styles.segmentPill}>
             <Text style={styles.segmentPassive}>Lịch</Text>
             <View style={styles.segmentActive}>
@@ -65,15 +65,7 @@ export default function DashboardScreen() {
             </View>
           </View>
 
-          <View style={styles.quickActions}>
-            <View style={styles.quickAction}>
-              <Ionicons name="eye-outline" size={20} color="#7AB1FF" />
-            </View>
-            <View style={styles.quickAction}>
-              <Ionicons name="color-wand-outline" size={20} color="#7AB1FF" />
-            </View>
-          </View>
-        </View>
+        </View> */}
 
         <View style={styles.calendarSection}>
           {isHydrating ? (
