@@ -1,9 +1,11 @@
 import logging
 import time
-
+import joblib
 from fastapi import FastAPI, File, HTTPException, UploadFile
+import numpy as np
+import cv2
 
-from .model import InvalidImageError, load_model, predict_from_bytes
+from .model import InvalidImageError, load_model, load_svm_model, load_mobilenet_extractor, predict_from_bytes, predict_svm_from_bytes
 from .schemas import HealthResponse, PredictionResponse
 
 logger = logging.getLogger("moodies-inference")
@@ -14,11 +16,12 @@ ALLOWED_CONTENT_TYPES = {"image/jpeg", "image/png", "image/webp"}
 
 app = FastAPI(title="Moodies Model API", version="1.0.0")
 
-
 @app.on_event("startup")
 def warm_up_model() -> None:
     load_model()
-    logger.info("Model loaded successfully.")
+    load_svm_model()
+    load_mobilenet_extractor()
+    logger.info("Models loaded successfully.")
 
 
 @app.get("/health", response_model=HealthResponse)
@@ -27,7 +30,7 @@ def health_check() -> HealthResponse:
 
 
 @app.post("/predict", response_model=PredictionResponse)
-async def predict(file: UploadFile = File(...)) -> PredictionResponse:
+async def predict(model: str = "efficientnet", file: UploadFile = File(...)) -> PredictionResponse:
     if file.content_type not in ALLOWED_CONTENT_TYPES:
         raise HTTPException(status_code=400, detail="Unsupported image content type.")
 
@@ -42,7 +45,10 @@ async def predict(file: UploadFile = File(...)) -> PredictionResponse:
     started_at = time.perf_counter()
 
     try:
-        result = predict_from_bytes(image_bytes)
+        if model.lower() == "svm":
+            result = predict_svm_from_bytes(image_bytes)
+        else:
+            result = predict_from_bytes(image_bytes)
         logger.info("Inference completed in %.2f ms", (time.perf_counter() - started_at) * 1000)
         return PredictionResponse(**result)
     except InvalidImageError as error:

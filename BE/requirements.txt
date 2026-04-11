@@ -4,3 +4,6 @@ pillow==11.3.0
 python-multipart==0.0.20
 tensorflow==2.19.1
 uvicorn[standard]==0.35.0
+joblib==1.5.3
+opencv-python==4.13.0.92
+scikit-learn==1.6.1
